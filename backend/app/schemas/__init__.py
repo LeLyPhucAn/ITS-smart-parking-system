@@ -1,1 +1,3 @@
-"""Pydantic request/response schemas package (TV1 adds inputs.py and exports schemas here)."""
+from app.schemas.inputs import Booking, LoginInput, SlotInput
+
+__all__ = ["Booking", "LoginInput", "SlotInput"]
