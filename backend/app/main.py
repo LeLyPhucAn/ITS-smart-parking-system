@@ -23,11 +23,18 @@ def seed(db):
         for i in range(1, 13):
             db.add(Slot(code=f"B-{i:02}", zone="B", kind="ev" if i in (3, 4) else "standard"))
     demo_users = [
-        ("Quản trị viên", "admin@parkwise.demo", "", "admin123", "admin"),
-        ("Nguyễn Minh Anh", "user@parkwise.demo", "0900000001", "user123", "user"),
+        ("Quản trị viên", "admin@example.com", "", "admin123", "admin"),
+        ("Nguyễn Minh Anh", "user@example.com", "0900000001", "user123", "user"),
     ]
     for name, email, phone, password, role in demo_users:
-        if db.scalar(select(User.id).where(User.email == email)) is None:
+        exists = db.scalar(select(User.id).where(User.email == email))
+        old_email = email.replace("@example.com", "@parkwise.demo")
+        old_exists = db.scalar(select(User.id).where(User.email == old_email))
+        if old_exists and not exists:
+            u = db.scalar(select(User).where(User.email == old_email))
+            if u:
+                u.email = email
+        elif not exists and not old_exists:
             db.add(User(name=name, email=email, phone=phone, password_hash=hash_password(password), role=role))
     db.flush()
     if db.scalar(select(Reservation.id).limit(1)) is None:
