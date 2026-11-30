@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+.venv/
+**/.venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*.db
+*.sqlite
+*.sqlite3
+*.tsbuildinfo
+node_modules/
+dist/
+backend/storage/
