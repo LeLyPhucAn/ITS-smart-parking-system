@@ -1,5 +1,4 @@
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -12,7 +11,7 @@ load_dotenv(Path(__file__).resolve().parents[2] / ".env", override=True)
 from app.api import allocation, auth, dashboard, reservations, sessions
 from app.core.security import hash_password
 from app.db.session import Base, Sessions, engine
-from app.models import Reservation, Slot, User
+from app.models import Slot, User
 
 
 def seed(db):
@@ -36,12 +35,6 @@ def seed(db):
                 u.email = email
         elif not exists and not old_exists:
             db.add(User(name=name, email=email, phone=phone, password_hash=hash_password(password), role=role))
-    db.flush()
-    if db.scalar(select(Reservation.id).limit(1)) is None:
-        start = datetime.now(timezone.utc) + timedelta(minutes=30)
-        names = ["Nguyễn Minh Anh", "Trần Quốc Bảo", "Lê Thu Hà", "Phạm Gia Huy", "Vũ Khánh Linh", "Đỗ Hoàng Nam"]
-        for i, name in enumerate(names):
-            db.add(Reservation(customer_name=name, phone=f"09000000{i+1}", plate=f"30A-{12345+i:05}", vehicle_type="ev" if i == 1 else "car", start_at=start + timedelta(minutes=i * 15), end_at=start + timedelta(hours=3, minutes=i * 15)))
     db.commit()
 
 
