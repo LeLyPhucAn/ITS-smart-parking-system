@@ -18,6 +18,21 @@ class Booking(BaseModel):
 class LoginInput(BaseModel):
     email: str
     password: str
+    portal: str | None = Field(default=None, pattern="^(user|admin)$")
+
+class RegisterInput(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    email: str = Field(min_length=5, max_length=160)
+    phone: str = Field(min_length=8, max_length=32)
+    password: str = Field(min_length=6, max_length=100)
+
+class ForgotPasswordInput(BaseModel):
+    email: str = Field(min_length=5, max_length=160)
+
+class ResetPasswordInput(BaseModel):
+    email: str = Field(min_length=5, max_length=160)
+    code: str = Field(min_length=6, max_length=12)
+    new_password: str = Field(min_length=6, max_length=100)
 
 class SlotInput(BaseModel):
     code: str = Field(min_length=2, max_length=16)

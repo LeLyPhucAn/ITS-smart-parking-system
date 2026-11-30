@@ -1,3 +1,3 @@
-from app.schemas.inputs import Booking, LoginInput, SlotInput
+from app.schemas.inputs import Booking, ForgotPasswordInput, LoginInput, RegisterInput, ResetPasswordInput, SlotInput
 
-__all__ = ["Booking", "LoginInput", "SlotInput"]
+__all__ = ["Booking", "ForgotPasswordInput", "LoginInput", "RegisterInput", "ResetPasswordInput", "SlotInput"]
