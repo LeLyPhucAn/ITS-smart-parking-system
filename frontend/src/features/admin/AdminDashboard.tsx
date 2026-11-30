@@ -283,7 +283,7 @@ function ReservationRows({
     pending: 'Chờ xếp',
     assigned: 'Đã xếp',
     waitlisted: 'Danh sách chờ',
-    checked_in: 'Đang gửi',
+    checked_in: 'Đang trong bãi',
     expired: 'Hết hạn',
     completed: 'Hoàn tất',
     cancelled: 'Đã hủy',
@@ -330,6 +330,12 @@ function ReservationRows({
               <td>{r.slot_code || '—'}</td>
               <td>
                 <span className={`badge ${r.status}`}>{names[r.status] || r.status}</span>
+                {r.status === 'assigned' && (
+                  <span className="badge assigned-entry" style={{ fontSize: 10, marginLeft: 4 }}>Chưa vào</span>
+                )}
+                {r.status === 'checked_in' && (
+                  <span className="badge in-parking" style={{ fontSize: 10, marginLeft: 4 }}>Đang trong bãi</span>
+                )}
               </td>
               <td>
                 {r.status === 'assigned' && (
