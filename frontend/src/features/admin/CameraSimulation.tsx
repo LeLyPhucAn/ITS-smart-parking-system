@@ -385,29 +385,30 @@ function OverheadCameraCanvas({
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Group slots by zone for rendering
+    // Group slots by zone for rendering (cumulative Y to prevent zone overlap)
     const zones = Array.from(new Set(slots.map((s) => s.zone)));
-    const perRow = 6;
-    const slotW = 56, slotH = 36, gap = 6;
-    const startX = 20, startY = 30;
+    const perRow = 8;
+    const slotW = 48, slotH = 32, gapX = 6, gapY = 5;
+    const startX = 17;
+    let cursorY = 50;
 
-    zones.forEach((zone, zi) => {
+    zones.forEach((zone) => {
       const zoneSlots = slots.filter((s) => s.zone === zone);
-      const rows = Math.ceil(zoneSlots.length / perRow);
-      const baseY = startY + zi * (rows * (slotH + gap) + 28);
+      const rows = Math.max(1, Math.ceil(zoneSlots.length / perRow));
+      const baseY = cursorY;
 
       // Zone label
       ctx.fillStyle = '#4b5563';
-      ctx.fillRect(startX, baseY - 20, 60, 16);
+      ctx.fillRect(startX, baseY - 19, 58, 15);
       ctx.fillStyle = '#d1d5db';
       ctx.font = 'bold 9px monospace';
-      ctx.fillText(`KHU ${zone}`, startX + 4, baseY - 8);
+      ctx.fillText(`KHU ${zone}`, startX + 5, baseY - 8);
 
       zoneSlots.forEach((slot, idx) => {
         const col = idx % perRow;
         const row = Math.floor(idx / perRow);
-        const sx = startX + col * (slotW + gap);
-        const sy = baseY + row * (slotH + gap);
+        const sx = startX + col * (slotW + gapX);
+        const sy = baseY + row * (slotH + gapY);
         const isHighlight = slot.code === highlightSlot;
 
         // Slot color by status (ITS Decision Logic 3.3.5)
@@ -481,6 +482,8 @@ function OverheadCameraCanvas({
           ctx.setLineDash([]);
         }
       });
+
+      cursorY += rows * (slotH + gapY) + 22;
     });
 
     // Status overlay

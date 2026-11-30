@@ -11,7 +11,7 @@ GHI CHÚ VẤN ĐÁP — THUẬT TOÁN ITS:
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-LOCAL_TZ = ZoneInfo("Asia/Bangkok")
+LOCAL_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 DAY_RATE = 3000    # Đơn giá ban ngày (06:00 - 17:59)
 NIGHT_RATE = 5000  # Đơn giá ban đêm (18:00 - 05:59)
 

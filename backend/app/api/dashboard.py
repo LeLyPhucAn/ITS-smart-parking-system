@@ -9,6 +9,7 @@ from app.api.deps import current_user
 from app.db.session import db_session
 from app.models import ParkingSession, Reservation, Slot, User
 from app.services.capacity import capacity_metrics
+from app.services.pricing import LOCAL_TZ
 
 router = APIRouter(prefix="/api/v1", tags=["dashboard"])
 
@@ -41,6 +42,7 @@ def dashboard(user: User = Depends(current_user), db: Session = Depends(db_sessi
         session_query = select(ParkingSession).where(ParkingSession.plate.in_(plates or [""])).order_by(ParkingSession.entry_at.desc()).limit(50)
     sessions = db.scalars(session_query).all()
     mapped = [slot_out(slot, db) for slot in slots]
+    today_local = datetime.now(LOCAL_TZ).date()
     return {
         "capacity": capacity_metrics(mapped, all_reservations),
         "summary": {
@@ -49,7 +51,7 @@ def dashboard(user: User = Depends(current_user), db: Session = Depends(db_sessi
             "occupied_slots": sum(s["status"] == "occupied" for s in mapped),
             "reserved_slots": sum(s["status"] == "reserved" for s in mapped),
             "pending_requests": sum(r.status in ("pending", "waitlisted") for r in rows),
-            "today_revenue": sum(s.amount for s in sessions if s.exit_at and s.exit_at.date() == datetime.now().date()),
+            "today_revenue": sum(s.amount for s in sessions if s.exit_at and s.exit_at.astimezone(LOCAL_TZ).date() == today_local),
         },
         "slots": mapped,
         "reservations": [reservation_out(row, db) for row in rows],
