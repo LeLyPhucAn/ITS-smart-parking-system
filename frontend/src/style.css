@@ -3319,3 +3319,241 @@ footer {
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+/* ══════════════════════════════════════════════════════
+   Real Webcam OCR Camera
+══════════════════════════════════════════════════════ */
+.webcam-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #000;
+}
+
+.webcam-ocr-bar {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  background: rgba(0, 0, 0, 0.72);
+  color: #a7f3d0;
+  font-size: 11px;
+  font-weight: 600;
+  backdrop-filter: blur(4px);
+}
+
+.webcam-ocr-raw {
+  margin-left: auto;
+  color: rgba(255, 255, 255, 0.45);
+  font-weight: 400;
+  font-family: monospace;
+  font-size: 10px;
+}
+
+/* Scan crosshair overlay */
+.webcam-wrap::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 55%;
+  height: 30%;
+  border: 2px solid rgba(74, 222, 128, 0.7);
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px rgba(74, 222, 128, 0.2), inset 0 0 20px rgba(74, 222, 128, 0.07);
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* Corner marks */
+.webcam-wrap::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 55%;
+  height: 30%;
+  border-radius: 8px;
+  box-shadow:
+    -6px -6px 0 2px #4ade80,
+    6px -6px 0 2px #4ade80,
+    -6px 6px 0 2px #4ade80,
+    6px 6px 0 2px #4ade80;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.cam-realcam-btn {
+  background: #0f172a !important;
+  border: 1.5px solid #2f66e6 !important;
+  color: #93c5fd !important;
+  margin-top: 6px;
+  font-size: 12px !important;
+}
+
+.cam-realcam-btn:hover:not(:disabled) {
+  background: #1e3a8a !important;
+  border-color: #60a5fa !important;
+  color: #fff !important;
+}
+
+.cam-realcam-btn--exit {
+  border-color: #ef4444 !important;
+  color: #fca5a5 !important;
+}
+
+.cam-realcam-btn--exit:hover:not(:disabled) {
+  background: #7f1d1d !important;
+  border-color: #f87171 !important;
+  color: #fff !important;
+}
+
+/* ══════════════════════════════════════════════════════
+   DUAL CAMERA LAYOUT — ITS Camera Simulation 2-cam grid
+   (Camera 1: Gate/ANPR · Camera 2: Overhead/Bird's-eye)
+   ══════════════════════════════════════════════════════ */
+
+/* 2-column grid container */
+.dual-cam-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+/* Each camera column */
+.dual-cam-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Column header badge */
+.cam-col-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+}
+.cam-col-header.gate    { border-color: #2f66e6; color: #60a5fa; }
+.cam-col-header.overhead{ border-color: #169c6c; color: #34d399; }
+.cam-col-sub { margin-left: auto; font-weight: 400; color: var(--text-muted); font-size: 11px; }
+
+/* Overhead camera feed — slightly taller */
+.overhead-feed { min-height: 280px; }
+
+/* Result banner overlay inside overhead canvas */
+.overhead-result {
+  position: absolute;
+  bottom: 32px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 18px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  backdrop-filter: blur(6px);
+  box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+}
+.overhead-result.match    { background: rgba(22,163,74,0.92);  color: #fff; }
+.overhead-result.mismatch { background: rgba(220,38,38,0.92);  color: #fff; }
+.overhead-result.scanning { background: rgba(234,179,8,0.88);  color: #000; }
+
+/* Overhead legend box */
+.overhead-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  background: var(--surface-muted);
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  font-size: 12px;
+}
+.overhead-legend-row { display: flex; align-items: center; gap: 10px; color: var(--text-muted); }
+
+/* Colored dot indicators */
+.oh-dot          { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex-shrink: 0; }
+.oh-dot.free     { background: #16a34a; }
+.oh-dot.reserved { background: #2563eb; }
+.oh-dot.occupied { background: #dc2626; }
+
+/* Info row at bottom of legend */
+.overhead-info-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-muted);
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
+/* Compact controls panel for Camera 1 */
+.cam-controls-compact {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Manual plate input box */
+.cam-manual-input {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.cam-manual-input label { font-weight: 600; color: var(--text); }
+.cam-manual-input input {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 13px;
+  color: var(--text);
+  font-family: 'Courier New', monospace;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+.cam-manual-input input:focus { outline: none; border-color: var(--primary); }
+
+/* Status badge: Chưa vào (orange) */
+.badge.assigned-entry {
+  background: rgba(234,88,12,0.15);
+  color: #ea580c;
+  border: 1px solid rgba(234,88,12,0.3);
+}
+
+/* Status badge: Đang trong bãi (teal) */
+.badge.in-parking {
+  background: rgba(20,184,166,0.15);
+  color: #0d9488;
+  border: 1px solid rgba(20,184,166,0.3);
+}
+
+/* Responsive: stack cameras on narrow screens */
+@media (max-width: 900px) {
+  .dual-cam-grid { grid-template-columns: 1fr; }
+}
