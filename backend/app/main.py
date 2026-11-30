@@ -6,6 +6,7 @@ from dotenv import load_dotenv
 load_dotenv(Path(__file__).resolve().parents[2] / '.env', override=True)
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from app.services.capacity import capacity_metrics
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import DateTime, ForeignKey, Integer, String, create_engine, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
@@ -87,7 +88,7 @@ def dashboard(db:Session=Depends(db_session)):
     rows=db.scalars(select(Reservation).order_by(Reservation.created_at.desc()).limit(100)).all()
     sessions=db.scalars(select(ParkingSession).order_by(ParkingSession.entry_at.desc()).limit(8)).all()
     mapped=[slot_out(s,db) for s in slots]
-    return {"summary":{"total_slots":len(mapped),"free_slots":sum(x["status"]=="free" for x in mapped),"occupied_slots":sum(x["status"]=="occupied" for x in mapped),"reserved_slots":sum(x["status"]=="reserved" for x in mapped),"pending_requests":sum(x.status=="pending" for x in rows),"today_revenue":sum(x.amount for x in sessions if x.exit_at and x.exit_at.date()==datetime.now().date())},"slots":mapped,"reservations":[booking_out(x,db) for x in rows],"sessions":[{"id":x.id,"plate":x.plate,"slot_code":db.get(Slot,x.slot_id).code,"entry_at":x.entry_at.isoformat(),"exit_at":x.exit_at.isoformat() if x.exit_at else None,"amount":x.amount} for x in sessions]}
+    return {"capacity":capacity_metrics(mapped),"summary":{"total_slots":len(mapped),"free_slots":sum(x["status"]=="free" for x in mapped),"occupied_slots":sum(x["status"]=="occupied" for x in mapped),"reserved_slots":sum(x["status"]=="reserved" for x in mapped),"pending_requests":sum(x.status=="pending" for x in rows),"today_revenue":sum(x.amount for x in sessions if x.exit_at and x.exit_at.date()==datetime.now().date())},"slots":mapped,"reservations":[booking_out(x,db) for x in rows],"sessions":[{"id":x.id,"plate":x.plate,"slot_code":db.get(Slot,x.slot_id).code,"entry_at":x.entry_at.isoformat(),"exit_at":x.exit_at.isoformat() if x.exit_at else None,"amount":x.amount} for x in sessions]}
 @app.post("/api/v1/reservations",status_code=201)
 def reserve(p:Booking,db:Session=Depends(db_session)):
     d=p.model_dump(); d["plate"]=d["plate"].upper().replace(" ","")
@@ -107,17 +108,10 @@ def allocate(db:Session=Depends(db_session)):
     pending=db.scalars(select(Reservation).where(Reservation.status=="pending").order_by(Reservation.start_at,Reservation.created_at,Reservation.id)).all()
     slots=db.scalars(select(Slot).order_by(Slot.zone,Slot.code)).all()
     assigned=db.scalars(select(Reservation).where(Reservation.status=="assigned")).all()
-    ok=wait=0
-    for r in pending:
-        for s in slots:
-            if s.status=="occupied" or (r.vehicle_type=="accessible" and s.kind!="accessible"): continue
-            if r.vehicle_type not in ("accessible","ev") and s.kind!="standard": continue
-            if r.vehicle_type=="ev" and s.kind not in ("ev","standard"): continue
-            overlap=any(x.slot_id==s.id and r.start_at<x.end_at and r.end_at>x.start_at for x in assigned)
-            if not overlap:
-                r.slot_id=s.id; r.status="assigned"; assigned.append(r); ok+=1; break
-        else: r.status="waitlisted"; wait+=1
-    db.commit(); return {"assigned":ok,"waitlisted":wait,"message":f"Đã xếp {ok} lượt; {wait} lượt vào danh sách chờ"}
+    from app.algorithms.parking_allocator import allocate_pending
+    result=allocate_pending(pending,slots,assigned)
+    db.commit()
+    return result
 @app.post("/api/v1/sessions/check-in/{rid}")
 def check_in(rid:int,db:Session=Depends(db_session)):
     r=db.get(Reservation,rid)
@@ -130,7 +124,8 @@ def check_out(sid:int,db:Session=Depends(db_session)):
     row=db.get(ParkingSession,sid)
     if not row or row.exit_at: raise HTTPException(404,"Không thấy lượt xe đang mở")
     now=datetime.now(timezone.utc); row.exit_at=now
-    mins=max(1,int((now-row.entry_at).total_seconds()/60)); row.amount=max(3000,((mins+59)//60)*3000)
+    from app.services.pricing import calculate_parking_fee
+    row.amount=calculate_parking_fee(row.entry_at,now)
     db.get(Slot,row.slot_id).status="free"; db.commit()
     return {"message":f"Đã thanh toán {row.amount:,} VND","amount":row.amount}
 @app.post("/api/v1/reservations/{rid}/cancel")
