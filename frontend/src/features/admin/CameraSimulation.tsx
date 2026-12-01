@@ -123,31 +123,31 @@ function normalizeOCR(raw: string): string {
 
 /**
  * Trích xuất biển số Việt Nam từ chuỗi OCR thô.
- * Các định dạng Việt Nam:
- *   51F-12345  (cũ, 5 số)
- *   51F-1234   (mới rút gọn)
- *   51F.12345  (dấu chấm thay gạch)
- *   30A-12345
+ * Hỗ trợ cả biển ô tô và xe máy / biển có số ở seri:
+ *   51F-12345, 51F-123, 30A-123.45
+ *   76-N6 2004, 76-N92004, 59-P1 12345
  */
 function extractPlate(text: string): string | null {
-  // Normalize trước
   const norm = normalizeOCR(text);
-  // Xóa ký tự không liên quan (giữ chữ, số, gạch, chấm, khoảng trắng)
   const clean = norm.replace(/[^A-Z0-9.\-\s]/g, ' ');
 
-  // Pattern 1: chuẩn — 2 số + 1-2 chữ + dấu phân cách + 3-5 số (hỗ trợ cả biển ngắn khi test như 51F-123)
+  // Pattern 1: biển xe máy / có chữ + số ở seri (vd: 76-N6 2004, 76-N92004, 59P1-12345)
+  const moto = clean.match(/(\d{2})\s*[-]?\s*([A-Z]{1,2}\d)\s*[-.\s]?\s*(\d{3,5})/);
+  if (moto) return `${moto[1]}-${moto[2]}${moto[3]}`;
+
+  // Pattern 2: biển ô tô chuẩn — 2 số + 1-2 chữ + dấu phân cách + 3-5 số (vd: 51F-12345, 51F-123)
   const p1 = clean.match(/(\d{2}[A-Z]{1,2})\s*[-.\s]\s*(\d{3,5})/);
   if (p1) return `${p1[1]}-${p1[2]}`;
 
-  // Pattern 2: liền không có dấu — 2 số + 1-2 chữ + 3-5 số
+  // Pattern 3: liền không có dấu — 2 số + 1-2 chữ + 3-5 số
   const p2 = clean.match(/\b(\d{2}[A-Z]{1,2})(\d{3,5})\b/);
   if (p2) return `${p2[1]}-${p2[2]}`;
 
-  // Pattern 3: có khoảng trắng giữa prefix và số (OCR hay bị thế này)
+  // Pattern 4: có khoảng trắng giữa prefix và số (OCR hay bị tách token)
   const tokens = clean.split(/\s+/);
   for (let i = 0; i < tokens.length - 1; i++) {
-    const a = tokens[i], b = tokens[i + 1];
-    if (/^\d{2}[A-Z]{1,2}$/.test(a) && /^\d{3,5}$/.test(b)) {
+    const a = tokens[i].replace('-', ''), b = tokens[i + 1].replace('.', '');
+    if (/^\d{2}[A-Z]{1,2}\d?$/.test(a) && /^\d{3,5}$/.test(b)) {
       return `${a}-${b}`;
     }
   }
@@ -1125,7 +1125,7 @@ export function CameraSimulationPanel({
                 <input
                   value={manualPlateInput}
                   onChange={(e) => setManualPlateInput(e.target.value.toUpperCase())}
-                  placeholder="51F-12345"
+                  placeholder="Nhập biển số..."
                   style={{ flex: 1 }}
                   disabled={isRunning || !camOn}
                 />
