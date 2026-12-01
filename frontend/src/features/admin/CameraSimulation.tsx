@@ -81,23 +81,27 @@ async function getTessWorker() {
 }
 
 /**
- * Preprocess toàn bộ frame: grayscale + tăng contrast + upscale 2x
- * KHÔNG cắt vùng giữa — quét toàn frame để không bỏ sót biển số
+ * Preprocess đúng vùng khung xanh ở giữa (70% rộng × 35% cao):
+ * grayscale + tăng contrast + upscale 2x để OCR chính xác và không đọc nhầm nền xung quanh
  */
 function preprocessCanvas(src: HTMLCanvasElement): HTMLCanvasElement {
   const dst = document.createElement('canvas');
-  // Upscale 2x để Tesseract đọc rõ hơn
-  dst.width = src.width * 2;
-  dst.height = src.height * 2;
+  const cw = Math.max(100, Math.round(src.width * 0.7));
+  const ch = Math.max(60, Math.round(src.height * 0.35));
+  const cx = Math.round((src.width - cw) / 2);
+  const cy = Math.round((src.height - ch) / 2);
+  // Upscale 2x để Tesseract đọc rõ chữ/số trong khung xanh
+  dst.width = cw * 2;
+  dst.height = ch * 2;
   const ctx = dst.getContext('2d')!;
   ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(src, 0, 0, dst.width, dst.height);
+  ctx.drawImage(src, cx, cy, cw, ch, 0, 0, dst.width, dst.height);
   const imgData = ctx.getImageData(0, 0, dst.width, dst.height);
   const d = imgData.data;
   for (let i = 0; i < d.length; i += 4) {
     // Grayscale
     let g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-    // Contrast mạnh hơn (hệ số 2.2) + brighten nhẹ để nền trắng ra trắng hơn
+    // Contrast mạnh (hệ số 2.2) + brighten nhẹ để nền giấy ra trắng hơn
     g = Math.min(255, Math.max(0, (g - 128) * 2.2 + 148));
     d[i] = d[i + 1] = d[i + 2] = g;
   }
@@ -123,31 +127,31 @@ function normalizeOCR(raw: string): string {
 
 /**
  * Trích xuất biển số Việt Nam từ chuỗi OCR thô.
- * Các định dạng Việt Nam:
- *   51F-12345  (cũ, 5 số)
- *   51F-1234   (mới rút gọn)
- *   51F.12345  (dấu chấm thay gạch)
- *   30A-12345
+ * Hỗ trợ cả biển ô tô và xe máy / biển có số ở seri:
+ *   51F-12345, 51F-123, 30A-123.45
+ *   76-N6 2004, 76-N92004, 59-P1 12345
  */
 function extractPlate(text: string): string | null {
-  // Normalize trước
   const norm = normalizeOCR(text);
-  // Xóa ký tự không liên quan (giữ chữ, số, gạch, chấm, khoảng trắng)
   const clean = norm.replace(/[^A-Z0-9.\-\s]/g, ' ');
 
-  // Pattern 1: chuẩn — 2 số + 1-2 chữ + dấu phân cách + 3-5 số (hỗ trợ cả biển ngắn khi test như 51F-123)
+  // Pattern 1: biển xe máy / có chữ + số ở seri (vd: 76-N6 2004, 76-N92004, 59P1-12345)
+  const moto = clean.match(/(\d{2})\s*[-]?\s*([A-Z]{1,2}\d)\s*[-.\s]?\s*(\d{3,5})/);
+  if (moto) return `${moto[1]}-${moto[2]}${moto[3]}`;
+
+  // Pattern 2: biển ô tô chuẩn — 2 số + 1-2 chữ + dấu phân cách + 3-5 số (vd: 51F-12345, 51F-123)
   const p1 = clean.match(/(\d{2}[A-Z]{1,2})\s*[-.\s]\s*(\d{3,5})/);
   if (p1) return `${p1[1]}-${p1[2]}`;
 
-  // Pattern 2: liền không có dấu — 2 số + 1-2 chữ + 3-5 số
+  // Pattern 3: liền không có dấu — 2 số + 1-2 chữ + 3-5 số
   const p2 = clean.match(/\b(\d{2}[A-Z]{1,2})(\d{3,5})\b/);
   if (p2) return `${p2[1]}-${p2[2]}`;
 
-  // Pattern 3: có khoảng trắng giữa prefix và số (OCR hay bị thế này)
+  // Pattern 4: có khoảng trắng giữa prefix và số (OCR hay bị tách token)
   const tokens = clean.split(/\s+/);
   for (let i = 0; i < tokens.length - 1; i++) {
-    const a = tokens[i], b = tokens[i + 1];
-    if (/^\d{2}[A-Z]{1,2}$/.test(a) && /^\d{3,5}$/.test(b)) {
+    const a = tokens[i].replace('-', ''), b = tokens[i + 1].replace('.', '');
+    if (/^\d{2}[A-Z]{1,2}\d?$/.test(a) && /^\d{3,5}$/.test(b)) {
       return `${a}-${b}`;
     }
   }
@@ -549,10 +553,12 @@ function WebcamOCR({
   onPlateDetected,
   active,
   onManualOverride,
+  onClose,
 }: {
   onPlateDetected: (p: string) => void;
   active: boolean;
   onManualOverride?: (raw: string) => void;
+  onClose?: () => void;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const capRef = useRef<HTMLCanvasElement>(null);
@@ -560,9 +566,10 @@ function WebcamOCR({
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [status, setStatus] = useState<'starting' | 'running' | 'reading' | 'error'>('starting');
   const [lastText, setLastText] = useState('');      // text OCR thô gần nhất
-  const [ocrPlate, setOcrPlate] = useState('');      // biển rút ra gần nhất (chưa confirm)
+  const [ocrPlate, setOcrPlate] = useState('');      // biển rút ra gần nhất
   const [scanCount, setScanCount] = useState(0);     // số lần đã scan
   const detectedRef = useRef(false);
+  const prevPlateRef = useRef('');
   const busyRef = useRef(false);
   const onPlateRef = useRef(onPlateDetected);
   onPlateRef.current = onPlateDetected;
@@ -570,6 +577,7 @@ function WebcamOCR({
   useEffect(() => {
     if (!active) return;
     detectedRef.current = false;
+    prevPlateRef.current = '';
     busyRef.current = false;
     setLastText('');
     setOcrPlate('');
@@ -609,9 +617,15 @@ function WebcamOCR({
             const plate = extractPlate(rawText);
             if (plate) {
               setOcrPlate(plate);
-              detectedRef.current = true;
-              onPlateRef.current(plate);
+              // Chỉ tự động xác nhận khi đọc khớp 2 lần liên tiếp để tránh đọc nhầm 1 khung hình nhiễu
+              if (prevPlateRef.current === plate) {
+                detectedRef.current = true;
+                onPlateRef.current(plate);
+              } else {
+                prevPlateRef.current = plate;
+              }
             } else {
+              prevPlateRef.current = '';
               setOcrPlate('');
             }
           } catch {
@@ -663,6 +677,18 @@ function WebcamOCR({
           ? <><XCircle size={12} /> Không thể truy cập camera</>
           : <><ScanLine size={12} /> Đặt biển số vào khung xanh</>}
         <span style={{ marginLeft: 'auto', fontSize: 10, color: '#6b7280' }}>#{scanCount}</span>
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            style={{
+              background: 'rgba(239,68,68,0.85)', color: '#fff', border: 'none',
+              borderRadius: 4, padding: '2px 8px', fontSize: 11, cursor: 'pointer',
+            }}
+          >
+            Đóng
+          </button>
+        )}
       </div>
 
       {/* OCR result bar — hiện kết quả thô để người dùng biết đang đọc gì */}
@@ -676,12 +702,16 @@ function WebcamOCR({
           <span style={{ color: '#6b7280' }}>OCR:</span>
           <span>{lastText.slice(0, 60)}</span>
           {ocrPlate && (
-            <span style={{
-              background: '#16a34a', color: '#fff', borderRadius: 4,
-              padding: '1px 7px', fontWeight: 700, fontSize: 12,
-            }}>
-              → {ocrPlate}
-            </span>
+            <button
+              type="button"
+              onClick={() => { detectedRef.current = true; onPlateRef.current(ocrPlate); }}
+              style={{
+                background: '#16a34a', color: '#fff', border: 'none', borderRadius: 4,
+                padding: '2px 8px', fontWeight: 700, fontSize: 12, cursor: 'pointer',
+              }}
+            >
+              Quét: {ocrPlate}
+            </button>
           )}
           {/* Nút dùng kết quả thủ công nếu có text nhưng không rút được biển */}
           {!ocrPlate && lastText.length > 2 && onManualOverride && (
@@ -1011,6 +1041,7 @@ export function CameraSimulationPanel({
                 ? <WebcamOCR
                     active={realCam}
                     onPlateDetected={handleRealPlate}
+                    onClose={() => setRealCam(false)}
                     onManualOverride={(raw) => {
                       // Người dùng bấm "Dùng kết quả này" từ OCR raw → paste vào ô nhập thủ công
                       const cleaned = raw.toUpperCase().replace(/[^A-Z0-9\-]/g, '').slice(0, 12);
@@ -1125,7 +1156,7 @@ export function CameraSimulationPanel({
                 <input
                   value={manualPlateInput}
                   onChange={(e) => setManualPlateInput(e.target.value.toUpperCase())}
-                  placeholder="51F-12345"
+                  placeholder="Nhập biển số..."
                   style={{ flex: 1 }}
                   disabled={isRunning || !camOn}
                 />
